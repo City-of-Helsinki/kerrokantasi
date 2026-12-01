@@ -4,7 +4,7 @@ import re
 from autoslug import AutoSlugField
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import models, transaction
 from django.urls import get_resolver
 from django.utils.translation import gettext_lazy as _
 from helsinki_gdpr.models import SerializableMixin
@@ -371,6 +371,11 @@ class SectionFile(
 @revisions.register
 @recache_on_save
 class SectionComment(Commentable, BaseComment, SerializableMixin):
+    _soft_deletion_update_fields = (
+        *BaseModel._soft_deletion_update_fields,
+        "cascade_deleted_relations",
+    )
+
     serialize_fields = (
         {"name": "id"},
         {"name": "section_id"},
@@ -406,6 +411,7 @@ class SectionComment(Commentable, BaseComment, SerializableMixin):
     )
     edit_reason = models.TextField(verbose_name=_("edit reason"), blank=True)
     delete_reason = models.TextField(verbose_name=_("delete reason"), blank=True)
+    cascade_deleted_relations = models.JSONField(null=True, editable=False)
     flagged_at = models.DateTimeField(
         default=None, editable=False, null=True, blank=True
     )
@@ -425,14 +431,63 @@ class SectionComment(Commentable, BaseComment, SerializableMixin):
         verbose_name_plural = _("section comments")
         ordering = ("-created_at",)
 
+    def _lock_and_refresh_soft_deletion_fields(self):
+        self.refresh_from_db(
+            fields=self._soft_deletion_update_fields,
+            from_queryset=self.__class__.objects.everything().select_for_update(),
+        )
+
+    @transaction.atomic
     def soft_delete(self, user=None):
-        for answer in self.poll_answers.all():
+        self._lock_and_refresh_soft_deletion_fields()
+        if self.deleted:
+            return
+
+        deleted_relations = {"poll_answers": [], "images": []}
+        for answer in SectionPollAnswer.objects.filter(comment=self):
             answer.soft_delete(user=user)
+            deleted_relations["poll_answers"].append(answer.pk)
 
-        for image in self.images.all():
+        for image in CommentImage.objects.filter(comment=self):
             image.soft_delete(user=user)
+            deleted_relations["images"].append(image.pk)
 
+        self.cascade_deleted_relations = deleted_relations
         super().soft_delete(user=user)
+
+    @transaction.atomic
+    def undelete(self):
+        self._lock_and_refresh_soft_deletion_fields()
+        if not self.deleted:
+            return
+
+        deleted_relations = self.cascade_deleted_relations or {}
+        answers = SectionPollAnswer.objects.deleted(
+            comment=self, pk__in=deleted_relations.get("poll_answers", [])
+        ).select_related("option")
+        images = CommentImage.objects.deleted(
+            comment=self, pk__in=deleted_relations.get("images", [])
+        )
+
+        active_poll_ids = set()
+        if self.created_by_id:
+            active_poll_ids = set(
+                SectionPollAnswer.objects.filter(
+                    option__poll_id__in=answers.values("option__poll_id"),
+                    comment__created_by_id=self.created_by_id,
+                    comment__deleted=False,
+                ).values_list("option__poll_id", flat=True)
+            )
+
+        for answer in answers:
+            if answer.option.poll_id not in active_poll_ids:
+                answer.undelete()
+
+        for image in images:
+            image.undelete()
+
+        self.cascade_deleted_relations = None
+        super().undelete()
 
     def save(self, *args, **kwargs):
         # we may create a comment by referring to another comment instead of

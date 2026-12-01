@@ -7,6 +7,7 @@ from django.test.utils import override_settings
 from django.urls import reverse
 from django.utils.encoding import force_str as force_text
 from django.utils.timezone import now
+from freezegun import freeze_time
 from rest_framework import status
 from reversion.models import Version
 
@@ -976,6 +977,35 @@ def test_n_comments_updates(admin_user, default_hearing):
 
 
 @pytest.mark.django_db
+def test_n_comments_updates_on_undelete(admin_user, default_hearing):
+    section = default_hearing.get_main_section()
+    comment = section.comments.create(created_by=admin_user, content="Hello")
+    subcomment = comment.comments.create(
+        created_by=admin_user, content="Hello you!", section=section
+    )
+    assert Hearing.objects.get(pk=default_hearing.pk).n_comments == 11
+    assert section.n_comments == 5
+    assert comment.n_comments == 1
+
+    subcomment.soft_delete(user=admin_user)
+    comment.soft_delete(user=admin_user)
+    assert Hearing.objects.get(pk=default_hearing.pk).n_comments == 9
+    assert section.n_comments == 3
+
+    comment.undelete()
+    section.refresh_from_db()
+    assert Hearing.objects.get(pk=default_hearing.pk).n_comments == 10
+    assert section.n_comments == 4
+
+    subcomment.undelete()
+    section.refresh_from_db()
+    comment.refresh_from_db()
+    assert Hearing.objects.get(pk=default_hearing.pk).n_comments == 11
+    assert section.n_comments == 5
+    assert comment.n_comments == 1
+
+
+@pytest.mark.django_db
 def test_comment_create_versioning(john_doe_api_client, default_hearing, lookup_field):
     expected_content = "A comment"
     url = get_main_comments_url(default_hearing, lookup_field)
@@ -1457,6 +1487,185 @@ def test_comment_delete(
     assert comment_data["deleted"] is True
     assert comment_data["images"] == []
     assert comment_data["geojson"] is None
+
+
+@pytest.mark.django_db
+def test_comment_undelete_restores_poll_answers_and_images(
+    john_doe_api_client, default_hearing, comment_image, get_detail_url
+):
+    section = default_hearing.get_main_section()
+    comment = section.comments.all()[0]
+    poll = SectionPollFactory(
+        section=section,
+        generate_options__option_count=2,
+        type=SectionPoll.TYPE_SINGLE_CHOICE,
+    )
+    old_option, current_option = poll.options.all()
+    old_answer = SectionPollAnswer.objects.create(option=old_option, comment=comment)
+    current_answer = SectionPollAnswer.objects.create(
+        option=current_option, comment=comment
+    )
+    url = get_detail_url(comment)
+
+    old_answer.soft_delete()
+    comment.soft_delete()
+
+    current_option.refresh_from_db()
+    assert current_option.n_answers == 0
+    assert comment.poll_answers.count() == 0
+    assert comment.images.count() == 0
+
+    comment.undelete()
+    comment = SectionComment.objects.get(id=comment.id)
+    old_answer.refresh_from_db()
+    current_answer.refresh_from_db()
+    comment_image.refresh_from_db()
+    current_option.refresh_from_db()
+    old_option.refresh_from_db()
+
+    assert comment.deleted is False
+    assert old_answer.deleted is True
+    assert current_answer.deleted is False
+    assert comment_image.deleted is False
+    assert comment.poll_answers.count() == 1
+    assert comment.images.count() == 1
+    assert current_option.n_answers == 1
+    assert old_option.n_answers == 0
+
+    response = john_doe_api_client.get(url)
+    comment_data = get_data_from_response(response, status_code=200)
+    assert comment_data["deleted"] is False
+    assert comment_data["answers"] == [
+        {
+            "question": poll.id,
+            "type": SectionPoll.TYPE_SINGLE_CHOICE,
+            "answers": [current_option.id],
+        }
+    ]
+    assert comment_data["images"][0]["id"] == comment_image.id
+
+
+@pytest.mark.django_db
+def test_editing_deleted_comment_does_not_add_poll_answer(
+    john_doe_api_client, default_hearing, get_detail_url
+):
+    section = default_hearing.get_main_section()
+    comment = section.comments.all()[0]
+    poll = SectionPollFactory(
+        section=section,
+        generate_options__option_count=2,
+        type=SectionPoll.TYPE_SINGLE_CHOICE,
+    )
+    old_option, new_option = poll.options.all()
+    old_answer = SectionPollAnswer.objects.create(option=old_option, comment=comment)
+    url = get_detail_url(comment)
+
+    response = john_doe_api_client.delete(url)
+    assert response.status_code == status.HTTP_204_NO_CONTENT
+
+    response = john_doe_api_client.patch(
+        url,
+        data={
+            "content": comment.content,
+            "answers": [
+                {
+                    "question": poll.id,
+                    "answers": [new_option.id],
+                }
+            ],
+        },
+    )
+    assert response.status_code == status.HTTP_200_OK
+
+    comment = SectionComment.objects.everything().get(pk=comment.pk)
+    old_answer.refresh_from_db()
+    assert old_answer.deleted is True
+    assert (
+        SectionPollAnswer.objects.everything()
+        .filter(comment=comment, option=new_option)
+        .count()
+        == 0
+    )
+    assert old_answer.pk in comment.cascade_deleted_relations["poll_answers"]
+
+    comment.undelete()
+    old_answer.refresh_from_db()
+    old_option.refresh_from_db()
+
+    assert old_answer.deleted is False
+    assert old_option.n_answers == 1
+    assert comment.poll_answers.count() == 1
+
+
+@pytest.mark.django_db
+def test_undelete_does_not_restore_answer_after_new_response(
+    john_doe_api_client, default_hearing
+):
+    section = default_hearing.get_main_section()
+    comment = section.comments.create(
+        created_by=john_doe_api_client.user, content="Original comment"
+    )
+    poll = SectionPollFactory(
+        section=section,
+        generate_options__option_count=2,
+        type=SectionPoll.TYPE_SINGLE_CHOICE,
+    )
+    old_option, new_option = poll.options.all()
+    old_answer = SectionPollAnswer.objects.create(option=old_option, comment=comment)
+
+    comment.soft_delete(user=john_doe_api_client.user)
+
+    response = john_doe_api_client.post(
+        get_main_comments_url(default_hearing),
+        data={
+            "content": "Replacement comment",
+            "answers": [
+                {
+                    "question": poll.id,
+                    "answers": [new_option.id],
+                }
+            ],
+        },
+    )
+    assert response.status_code == status.HTTP_201_CREATED
+    replacement = SectionComment.objects.get(pk=response.data["id"])
+    replacement_answer = SectionPollAnswer.objects.get(
+        comment=replacement, option=new_option
+    )
+
+    comment.undelete()
+    old_answer.refresh_from_db()
+    replacement_answer.refresh_from_db()
+
+    assert old_answer.deleted is True
+    assert replacement_answer.deleted is False
+    assert comment.poll_answers.count() == 0
+    assert replacement.poll_answers.count() == 1
+
+
+@pytest.mark.django_db
+def test_comment_soft_delete_keeps_original_deletion(
+    admin_user, default_hearing, comment_image
+):
+    section = default_hearing.get_main_section()
+    comment = comment_image.comment
+    stale_comment = SectionComment.objects.get(pk=comment.pk)
+    poll = SectionPollFactory(section=section, generate_options__option_count=1)
+    answer = SectionPollAnswer.objects.create(
+        option=poll.options.get(), comment=comment
+    )
+
+    with freeze_time() as frozen_time:
+        comment.soft_delete(user=admin_user)
+        frozen_time.tick(delta=datetime.timedelta(seconds=6))
+        stale_comment.soft_delete(user=admin_user)
+
+    assert stale_comment.deleted_at == comment.deleted_at
+    stale_comment.undelete()
+    answer.refresh_from_db()
+    comment_image.refresh_from_db()
+    assert answer.deleted is False
+    assert comment_image.deleted is False
 
 
 @pytest.mark.parametrize("anonymous_comment", [True, False])

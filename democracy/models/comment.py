@@ -142,11 +142,11 @@ class BaseComment(BaseModel):
         raise NotImplementedError("Subclasses must implement this method")
 
 
-def comment_recache(sender, instance, using, created, **kwargs):
+def comment_recache(sender, instance, using, created, update_fields=None, **kwargs):
     """
     :type instance: BaseComment
     """
-    if created or instance.deleted:
+    if created or instance.deleted or (update_fields and "deleted" in update_fields):
         instance.recache_parent_n_comments()
     else:
         instance.recache_n_votes()

@@ -44,6 +44,8 @@ class SerializableBaseModelManager(
 
 
 class BaseModel(models.Model):
+    _soft_deletion_update_fields = ("deleted", "deleted_at", "deleted_by")
+
     created_at = models.DateTimeField(
         verbose_name=_("time of creation"),
         default=timezone.now,
@@ -114,13 +116,13 @@ class BaseModel(models.Model):
         self.deleted_at = timezone.now()
         if user is not None and user.pk:
             self.deleted_by = user
-        self.save(update_fields=("deleted", "deleted_at", "deleted_by"))
+        self.save(update_fields=self._soft_deletion_update_fields)
 
     def undelete(self):
         self.deleted = False
         self.deleted_at = None
         self.deleted_by = None
-        self.save(update_fields=("deleted", "deleted_at", "deleted_by"))
+        self.save(update_fields=self._soft_deletion_update_fields)
 
     def delete(self, **kwargs):
         raise NotImplementedError("This model does not support hard deletion")

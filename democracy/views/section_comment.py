@@ -447,9 +447,12 @@ class SectionCommentViewSet(BaseCommentViewSet):
                         poll=answer["question"]
                     ).get(pk=option_id)
                     option_ids.append(option.pk)
-                    if not SectionPollAnswer.objects.filter(
-                        comment=instance, option=option
-                    ).exists():
+                    if (
+                        not instance.deleted
+                        and not SectionPollAnswer.objects.filter(
+                            comment=instance, option=option
+                        ).exists()
+                    ):
                         SectionPollAnswer.objects.create(
                             comment=instance, option=option
                         )
@@ -467,6 +470,7 @@ class SectionCommentViewSet(BaseCommentViewSet):
                 option__poll=answer["question"], comment=instance
             ).exclude(option_id__in=option_ids):
                 section_poll_answer.soft_delete()
+
         super().update_related(request, instance=instance)
 
     def get_comment_parent_id(self):

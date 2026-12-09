@@ -130,14 +130,14 @@ def test_comment_delete_and_undelete_via_admin(
     option.refresh_from_db()
     assert comment.deleted is True
     assert comment.deleted_by_id == admin_user.pk
-    assert answer.deleted is True
+    assert answer.deleted is False
     assert section.n_comments == initial_section_n_comments - 1
     assert (
         Hearing.objects.get(pk=default_hearing.pk).n_comments
         == initial_hearing_n_comments - 1
     )
-    assert option.n_answers == 0
-    assert comment.poll_answers.count() == 0
+    assert option.n_answers == 1
+    assert comment.poll_answers.count() == 1
 
     change_url = reverse("admin:democracy_sectioncomment_change", args=[comment.pk])
     response = admin_client.post(

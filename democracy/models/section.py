@@ -388,7 +388,6 @@ class SectionComment(Commentable, BaseComment, SerializableMixin):
         {"name": "modified_at"},
         {"name": "deleted"},
         {"name": "deleted_at"},
-        {"name": "images"},
         {"name": "poll_answers"},
         {"name": "geojson"},
     )
@@ -443,14 +442,10 @@ class SectionComment(Commentable, BaseComment, SerializableMixin):
         if self.deleted:
             return
 
-        deleted_relations = {"poll_answers": [], "images": []}
+        deleted_relations = {"poll_answers": []}
         for answer in SectionPollAnswer.objects.filter(comment=self):
             answer.soft_delete(user=user)
             deleted_relations["poll_answers"].append(answer.pk)
-
-        for image in CommentImage.objects.filter(comment=self):
-            image.soft_delete(user=user)
-            deleted_relations["images"].append(image.pk)
 
         self.cascade_deleted_relations = deleted_relations
         super().soft_delete(user=user)
@@ -465,9 +460,6 @@ class SectionComment(Commentable, BaseComment, SerializableMixin):
         answers = SectionPollAnswer.objects.deleted(
             comment=self, pk__in=deleted_relations.get("poll_answers", [])
         ).select_related("option")
-        images = CommentImage.objects.deleted(
-            comment=self, pk__in=deleted_relations.get("images", [])
-        )
 
         active_poll_ids = set()
         if self.created_by_id:
@@ -482,9 +474,6 @@ class SectionComment(Commentable, BaseComment, SerializableMixin):
         for answer in answers:
             if answer.option.poll_id not in active_poll_ids:
                 answer.undelete()
-
-        for image in images:
-            image.undelete()
 
         self.cascade_deleted_relations = None
         super().undelete()
@@ -643,35 +632,3 @@ class SectionPollAnswer(BasePollAnswer, SerializableMixin):
     class Meta:
         verbose_name = _("section poll answer")
         verbose_name_plural = _("section poll answers")
-
-
-class CommentImage(BaseImage, SerializableMixin, FileFieldUrlSerializerMixin):
-    field_to_use_as_url_field = "image"
-
-    serialize_fields = (
-        {"name": "id"},
-        {"name": "title"},
-        {"name": "caption"},
-        {"name": "url"},
-        {"name": "published"},
-        {"name": "created_at"},
-        {"name": "modified_at"},
-        {"name": "deleted"},
-        {"name": "deleted_at"},
-    )
-
-    title = models.CharField(
-        verbose_name=_("title"), max_length=255, blank=True, default=""
-    )
-    caption = models.TextField(verbose_name=_("caption"), blank=True, default="")
-    parent_field = "sectioncomment"
-    comment = models.ForeignKey(
-        SectionComment, related_name="images", on_delete=models.CASCADE
-    )
-
-    objects = SerializableBaseModelManager()
-
-    class Meta:
-        verbose_name = _("comment image")
-        verbose_name_plural = _("comment images")
-        ordering = ("ordering", "title")

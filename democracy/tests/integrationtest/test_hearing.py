@@ -14,7 +14,7 @@ from django.utils.timezone import now
 
 from audit_log.enums import Operation
 from democracy.enums import InitialSectionType
-from democracy.factories.hearing import CommentImageFactory, SectionImageFactory
+from democracy.factories.hearing import SectionImageFactory
 from democracy.factories.organization import OrganizationFactory
 from democracy.models import (
     ContactPerson,
@@ -556,27 +556,21 @@ def test_24_get_report(api_client, default_hearing):
 
 
 @pytest.mark.django_db
-def test_get_report_batches_comments_and_images(api_client, default_hearing):
+def test_get_report_batches_comments(api_client, default_hearing):
     sections = list(default_hearing.sections.all())
     expected_comments = [
         {comment.content for comment in section.comments.all()} for section in sections
     ]
-    for section in sections:
-        CommentImageFactory(comment=section.comments.first())
 
     with CaptureQueriesContext(connection) as queries:
         response = api_client.get("%s%s/report/" % (endpoint, default_hearing.id))
 
-    image_queries = [
-        query["sql"] for query in queries if '"democracy_commentimage"' in query["sql"]
-    ]
     section_comment_queries = [
         query["sql"]
         for query in queries
         if '"democracy_sectioncomment"."section_id" IN' in query["sql"]
     ]
     assert response.status_code == 200
-    assert len(image_queries) == 1
     assert len(section_comment_queries) == 1
 
     namespace = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"

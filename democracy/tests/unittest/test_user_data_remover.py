@@ -5,7 +5,6 @@ from django.utils import timezone
 from reversion.models import Version
 
 from democracy.factories.hearing import (
-    CommentImageFactory,
     HearingFactory,
     LabelFactory,
     MinimalHearingFactory,
@@ -343,12 +342,6 @@ class TestRemoveUserDataFromModels:
                 modified_by=user,
                 deleted_by=user,
                 poll=poll,
-            )
-            CommentImageFactory(
-                comment=SectionCommentFactory(section=section),
-                created_by=user,
-                modified_by=user,
-                deleted_by=user,
             )
 
     def test_user_details_are_removed_from_listed_models_after_threshold(

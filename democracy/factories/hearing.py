@@ -10,7 +10,7 @@ from django.utils.timezone import now
 from democracy.enums import Commenting
 from democracy.factories.comment import BaseCommentFactory
 from democracy.models import Hearing, Label, Section, SectionComment, SectionType
-from democracy.models.section import CommentImage, SectionFile, SectionImage
+from democracy.models.section import SectionFile, SectionImage
 from democracy.tests.utils import FILE_SOURCE_PATH, FILES
 
 logger = logging.getLogger(__name__)
@@ -26,15 +26,6 @@ class LabelFactory(factory.django.DjangoModelFactory):
 class SectionCommentFactory(BaseCommentFactory):
     class Meta:
         model = SectionComment
-
-
-class CommentImageFactory(factory.django.DjangoModelFactory):
-    title = factory.Faker("word")
-    caption = factory.Faker("word")
-    image = factory.django.ImageField()
-
-    class Meta:
-        model = CommentImage
 
 
 class MinimalHearingFactory(factory.django.DjangoModelFactory):

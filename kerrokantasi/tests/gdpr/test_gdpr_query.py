@@ -9,7 +9,6 @@ from rest_framework import status
 from rest_framework.test import APIClient
 
 from democracy.factories.hearing import (
-    CommentImageFactory,
     HearingFactory,
     SectionCommentFactory,
     SectionFileFactory,
@@ -19,7 +18,6 @@ from democracy.factories.organization import OrganizationFactory
 from democracy.factories.poll import SectionPollFactory
 from democracy.models import Hearing, Organization, SectionComment, SectionPollAnswer
 from democracy.models.section import (
-    CommentImage,
     Section,
     SectionFile,
     SectionImage,
@@ -218,26 +216,6 @@ def _get_organization_data(organization: Organization) -> dict:
     }
 
 
-def _get_comment_image_data(comment_image: CommentImage) -> dict:
-    return {
-        "key": "COMMENTIMAGE",
-        "children": [
-            {"key": "ID", "value": comment_image.id},
-            {"key": "TITLE", "value": comment_image.title},
-            {"key": "CAPTION", "value": comment_image.caption},
-            {"key": "URL", "value": _get_full_url(comment_image.image.url)},
-            {"key": "PUBLISHED", "value": comment_image.published},
-            {"key": "CREATED_AT", "value": _format_datetime(comment_image.created_at)},
-            {
-                "key": "MODIFIED_AT",
-                "value": _format_datetime(comment_image.modified_at),
-            },
-            {"key": "DELETED", "value": comment_image.deleted},
-            {"key": "DELETED_AT", "value": _format_datetime(comment_image.deleted_at)},
-        ],
-    }
-
-
 def _get_poll_answer_data(poll_answer: SectionPollAnswer) -> dict:
     return {
         "key": "SECTIONPOLLANSWER",
@@ -275,13 +253,6 @@ def _get_section_comment_data(section_comment: SectionComment) -> dict:
             {
                 "key": "DELETED_AT",
                 "value": _format_datetime(section_comment.deleted_at),
-            },
-            {
-                "key": "IMAGES",
-                "children": [
-                    _get_comment_image_data(image)
-                    for image in section_comment.images.all()
-                ],
             },
             {
                 "key": "POLL_ANSWERS",
@@ -372,7 +343,6 @@ def test_get_user_information_from_gdpr_api(user, geojson_feature):
     )
     deleted_comment.soft_delete()
 
-    CommentImageFactory(comment=comment, created_by=user)
     hearing_followed = HearingFactory()
     hearing_followed.followers.add(user)
     hearing_created = HearingFactory(created_by=user, geojson=geojson_feature)

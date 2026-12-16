@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.1.2](https://github.com/City-of-Helsinki/kerrokantasi/compare/kerrokantasi-v3.1.1...kerrokantasi-v3.1.2) (2026-12-16)
+
+
+### Bug Fixes
+
+* Recalculate votes after undeleting comment ([38ffdc6](https://github.com/City-of-Helsinki/kerrokantasi/commit/38ffdc64f1adbf92853e5eb4f4269c2f370babbd))
+
+
+### Dependencies
+
+* Bump django from 5.2.17 to 5.2.20 ([1556965](https://github.com/City-of-Helsinki/kerrokantasi/commit/15569658c7bc98983bbc85208e645ed413fef27b))
+
 ## [3.1.1](https://github.com/City-of-Helsinki/kerrokantasi/compare/kerrokantasi-v3.1.0...kerrokantasi-v3.1.1) (2026-11-23)
 
 

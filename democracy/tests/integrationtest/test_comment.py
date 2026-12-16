@@ -1469,13 +1469,17 @@ def test_comment_delete(
     comment = SectionComment.objects.everything().get(id=comment.id)
     comment_image.refresh_from_db()
     answer.refresh_from_db()
+    poll.refresh_from_db()
+    option.refresh_from_db()
 
     # Assert at database level
     assert comment.images.all().count() == 0
-    assert comment.poll_answers.all().count() == 0
+    assert comment.poll_answers.all().count() == 1
     assert comment_image.deleted is True
     assert comment.deleted is True
-    assert answer.deleted is True
+    assert answer.deleted is False
+    assert poll.n_answers == 1
+    assert option.n_answers == 1
     assert comment.geojson == default_geojson_feature
 
     # Get the comment from the API
@@ -1486,11 +1490,12 @@ def test_comment_delete(
     # Assert at API level
     assert comment_data["deleted"] is True
     assert comment_data["images"] == []
+    assert comment_data["answers"] == []
     assert comment_data["geojson"] is None
 
 
 @pytest.mark.django_db
-def test_comment_undelete_restores_poll_answers_and_images(
+def test_comment_undelete_preserves_poll_answers_and_images(
     john_doe_api_client, default_hearing, comment_image, get_detail_url
 ):
     section = default_hearing.get_main_section()
@@ -1511,8 +1516,8 @@ def test_comment_undelete_restores_poll_answers_and_images(
     comment.soft_delete()
 
     current_option.refresh_from_db()
-    assert current_option.n_answers == 0
-    assert comment.poll_answers.count() == 0
+    assert current_option.n_answers == 1
+    assert comment.poll_answers.count() == 1
     assert comment.images.count() == 0
 
     comment.undelete()
@@ -1579,14 +1584,14 @@ def test_editing_deleted_comment_does_not_add_poll_answer(
 
     comment = SectionComment.objects.everything().get(pk=comment.pk)
     old_answer.refresh_from_db()
-    assert old_answer.deleted is True
+    assert old_answer.deleted is False
     assert (
         SectionPollAnswer.objects.everything()
         .filter(comment=comment, option=new_option)
         .count()
         == 0
     )
-    assert old_answer.pk in comment.cascade_deleted_relations["poll_answers"]
+    assert comment.cascade_deleted_relations["poll_answers"] == []
 
     comment.undelete()
     old_answer.refresh_from_db()
@@ -1598,7 +1603,7 @@ def test_editing_deleted_comment_does_not_add_poll_answer(
 
 
 @pytest.mark.django_db
-def test_undelete_does_not_restore_answer_after_new_response(
+def test_deleted_comment_poll_answer_prevents_new_response(
     john_doe_api_client, default_hearing
 ):
     section = default_hearing.get_main_section()
@@ -1627,20 +1632,18 @@ def test_undelete_does_not_restore_answer_after_new_response(
             ],
         },
     )
-    assert response.status_code == status.HTTP_201_CREATED
-    replacement = SectionComment.objects.get(pk=response.data["id"])
-    replacement_answer = SectionPollAnswer.objects.get(
-        comment=replacement, option=new_option
-    )
-
-    comment.undelete()
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
     old_answer.refresh_from_db()
-    replacement_answer.refresh_from_db()
-
-    assert old_answer.deleted is True
-    assert replacement_answer.deleted is False
-    assert comment.poll_answers.count() == 0
-    assert replacement.poll_answers.count() == 1
+    old_option.refresh_from_db()
+    assert old_answer.deleted is False
+    assert comment.poll_answers.count() == 1
+    assert old_option.n_answers == 1
+    assert (
+        SectionPollAnswer.objects.everything()
+        .filter(comment=comment, option=new_option)
+        .count()
+        == 0
+    )
 
 
 @pytest.mark.django_db

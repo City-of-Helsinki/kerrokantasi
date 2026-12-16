@@ -88,6 +88,9 @@ class SectionCommentCreateUpdateSerializer(serializers.ModelSerializer):
         ]
 
     def get_answers(self, obj):
+        if obj.deleted:
+            return []
+
         polls_by_id = {}
         for answer in obj.poll_answers.select_related("option", "option__poll").all():
             if answer.option.poll.id not in polls_by_id:
@@ -244,6 +247,9 @@ class SectionCommentSerializer(BaseCommentSerializer):
         return content
 
     def get_answers(self, obj):
+        if obj.deleted:
+            return []
+
         polls_by_id = {}
         # poll_answers are prefetched in get_queryset
         for answer in obj.poll_answers.all():
@@ -406,7 +412,8 @@ class SectionCommentViewSet(BaseCommentViewSet):
         # Authenticated users can only have one answer per poll.
         if self.request.user.is_authenticated:
             poll_answers = SectionPollAnswer.objects.filter(
-                option__poll=answer["question"], comment__created_by=self.request.user
+                option__poll=answer["question"],
+                comment__created_by=self.request.user,
             )
             if poll_answers:
                 raise ValidationError({"answers": [_("You have already voted.")]})
@@ -466,10 +473,11 @@ class SectionCommentViewSet(BaseCommentViewSet):
                             ]
                         }
                     )
-            for section_poll_answer in SectionPollAnswer.objects.filter(
-                option__poll=answer["question"], comment=instance
-            ).exclude(option_id__in=option_ids):
-                section_poll_answer.soft_delete()
+            if not instance.deleted:
+                for section_poll_answer in SectionPollAnswer.objects.filter(
+                    option__poll=answer["question"], comment=instance
+                ).exclude(option_id__in=option_ids):
+                    section_poll_answer.soft_delete()
 
         super().update_related(request, instance=instance)
 

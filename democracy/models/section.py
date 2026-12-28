@@ -444,10 +444,6 @@ class SectionComment(Commentable, BaseComment, SerializableMixin):
             return
 
         deleted_relations = {"poll_answers": [], "images": []}
-        for answer in SectionPollAnswer.objects.filter(comment=self):
-            answer.soft_delete(user=user)
-            deleted_relations["poll_answers"].append(answer.pk)
-
         for image in CommentImage.objects.filter(comment=self):
             image.soft_delete(user=user)
             deleted_relations["images"].append(image.pk)

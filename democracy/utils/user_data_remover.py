@@ -21,7 +21,6 @@ from democracy.models import (
     SectionType,
 )
 from democracy.models.base import BaseModel
-from democracy.models.section import CommentImage
 from kerrokantasi.models import User
 
 B = TypeVar("B", bound=BaseModel)
@@ -40,7 +39,6 @@ LOOKUP_OBJECTS = [
     SectionFile,
     SectionPoll,
     SectionPollOption,
-    CommentImage,
 ]
 
 # Getting the objects
@@ -93,8 +91,6 @@ def get_inactive_users(
         sectionpoll_modified__isnull=True,
         sectionpolloption_created__isnull=True,
         sectionpolloption_modified__isnull=True,
-        commentimage_created__isnull=True,
-        commentimage_modified__isnull=True,
         voted_democracy_sectioncomment__isnull=True,
     )
 

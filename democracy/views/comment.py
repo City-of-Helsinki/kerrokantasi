@@ -27,7 +27,6 @@ COMMENT_FIELDS = [
     "is_registered",
     "geojson",
     "map_comment_text",
-    "images",
     "label",
     "organization",
     "flagged",
@@ -137,7 +136,6 @@ class BaseCommentViewSet(
             "section",
         ).prefetch_related(
             Prefetch("comments", self.model.objects.everything().only("pk", "comment")),
-            "images",
             "poll_answers",
             "poll_answers__option",
             "poll_answers__option__poll",

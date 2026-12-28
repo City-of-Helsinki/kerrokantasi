@@ -32,7 +32,6 @@ from democracy.views.comment import (
     BaseCommentSerializer,
     BaseCommentViewSet,
 )
-from democracy.views.comment_image import CommentImageSerializer
 from democracy.views.label import LabelSerializer
 from democracy.views.openapi import (
     AUTHORIZATION_CODE_PARAM,
@@ -193,7 +192,6 @@ class SectionCommentSerializer(BaseCommentSerializer):
     )
     label = LabelSerializer(read_only=True)
     geojson = GeoJSONField(required=False, allow_null=True)
-    images = CommentImageSerializer(many=True, read_only=True)
     answers = serializers.SerializerMethodField()
     creator_email = serializers.SerializerMethodField()
     content = serializers.SerializerMethodField()
@@ -374,9 +372,9 @@ class SectionCommentViewSet(BaseCommentViewSet):
     """
     API endpoint for section comments.
 
-    Handles comments posted to hearing sections. Supports poll voting, image
-    attachments, geographic data, and threaded replies. Comments can be
-    moderated by organization admins.
+    Handles comments posted to hearing sections. Supports poll voting,
+    geographic data, and threaded replies. Comments can be moderated by
+    organization admins.
     """
 
     model = SectionComment

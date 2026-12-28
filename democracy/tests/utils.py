@@ -54,14 +54,6 @@ def file_to_bytesio(filename):
     return buffered
 
 
-def image_test_json():
-    return {
-        "caption": "Test",
-        "title": "Test title",
-        "image": file_to_base64(image_to_bytesio(IMAGES["ORIGINAL"])),
-    }
-
-
 def sectionimage_test_json(title_en="Test title"):
     return {
         "caption": {

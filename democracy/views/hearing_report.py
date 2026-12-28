@@ -121,7 +121,6 @@ class HearingReport(object):
         section_worksheet.set_column("G:G", 50)
         section_worksheet.set_column("H:H", 200)
         section_worksheet.set_column("I:I", 100)
-        section_worksheet.set_column("J:J", 100)
 
         # add section title
         self.section_worksheet_active_row = 0
@@ -148,9 +147,9 @@ class HearingReport(object):
     def add_section_comments(self, section, section_worksheet):
         """
         # noqa: E501
-        Author |  Email  | Content        | Subcontent     | Created | Votes | Label   | Map comment        | Geojson    | Images
-        "name" | "email" | "comment text" | "comment text" | "date"  | num   | "label" | "map comment text" | "geo data" | "url"
-        "name" | "email" | "comment text" | "comment text" | "date"  | num   | "label" | "map comment text" | "geo data" | "url"
+        Author |  Email  | Content        | Subcontent     | Created | Votes | Label   | Map comment        | Geojson
+        "name" | "email" | "comment text" | "comment text" | "date"  | num   | "label" | "map comment text" | "geo data"
+        "name" | "email" | "comment text" | "comment text" | "date"  | num   | "label" | "map comment text" | "geo data"
         """  # noqa: E501
 
         # add comments title
@@ -189,8 +188,6 @@ class HearingReport(object):
         section_worksheet.write(row, col_index, "Map comment", self.format_bold)
         col_index += 1
         section_worksheet.write(row, col_index, "Geojson", self.format_bold)
-        col_index += 1
-        section_worksheet.write(row, col_index, "Images", self.format_bold)
 
         self.section_worksheet_active_row += 1
 
@@ -264,12 +261,6 @@ class HearingReport(object):
             col_index,
             self.mitigate_cell_formula_injection(json.dumps(comment["geojson"])),
         )
-        col_index += 1
-        # add img
-        section_worksheet.write(
-            row, col_index, ",".join(image["url"] for image in comment["images"])
-        )
-        col_index += 1
         self.section_worksheet_active_row += 1
 
     def add_section_polls(self, section, section_worksheet):
@@ -478,7 +469,6 @@ class HearingReport(object):
                     "comments",
                     SectionComment.objects.everything().only("pk", "comment"),
                 ),
-                "images",
                 "poll_answers",
                 "poll_answers__option",
                 "poll_answers__option__poll",

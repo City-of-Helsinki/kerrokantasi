@@ -17,7 +17,6 @@ from democracy.factories.hearing import SectionCommentFactory
 from democracy.factories.poll import SectionPollFactory
 from democracy.models import Hearing, Label, Section, SectionType
 from democracy.models.section import (
-    CommentImage,
     SectionComment,
     SectionPoll,
     SectionPollAnswer,
@@ -28,7 +27,6 @@ from democracy.tests.utils import (
     assert_common_keys_equal,
     get_data_from_response,
     get_hearing_detail_url,
-    image_test_json,
 )
 from democracy.views.section_comment import (
     SectionCommentCreateUpdateSerializer,
@@ -654,8 +652,8 @@ def test_56_add_comment_with_no_label_id(
     }
 
 
-def test_comment_write_serializer_omits_image_field():
-    """Existing image responses stay read-only; comment writes omit images."""
+def test_comment_serializers_omit_image_field():
+    """Comment serializers do not expose the removed image relation."""
     serializer = SectionCommentCreateUpdateSerializer(
         data={"images": [{"image": "not-an-image"}]}
     )
@@ -663,60 +661,7 @@ def test_comment_write_serializer_omits_image_field():
     assert not serializer.is_valid()
     assert "images" not in serializer.errors
     assert "images" not in serializer.fields
-    assert SectionCommentSerializer().fields["images"].read_only
-
-
-@pytest.mark.django_db
-def test_comment_image_upload_input_is_ignored_on_create(
-    john_doe_api_client, default_hearing, get_comments_url_and_data
-):
-    """Legacy image input is ignored and does not create an attachment."""
-    section = default_hearing.sections.first()
-    url, comment_data = get_comments_url_and_data(default_hearing, section)
-    comment_data["images"] = [image_test_json()]
-    old_comment_count = SectionComment.objects.count()
-    old_image_count = CommentImage.objects.count()
-
-    response = john_doe_api_client.post(url, data=comment_data, format="json")
-    data = get_data_from_response(response, status_code=201)
-
-    assert data["images"] == []
-    assert SectionComment.objects.count() == old_comment_count + 1
-    assert CommentImage.objects.count() == old_image_count
-
-
-@pytest.mark.django_db
-def test_comment_with_empty_images_is_accepted(
-    john_doe_api_client, default_hearing, get_comments_url_and_data
-):
-    """Legacy null and empty image lists remain harmless."""
-    section = default_hearing.sections.first()
-    url, comment_data = get_comments_url_and_data(default_hearing, section)
-
-    for images in (None, []):
-        comment_data["images"] = images
-        response = john_doe_api_client.post(url, data=comment_data, format="json")
-        get_data_from_response(response, status_code=201)
-
-
-@pytest.mark.django_db
-def test_comment_image_upload_input_is_ignored_on_update(
-    john_doe_api_client, comment_image, get_detail_url
-):
-    """Legacy image input cannot change an existing comment image."""
-    comment = comment_image.comment
-    url = get_detail_url(comment)
-    response = john_doe_api_client.patch(
-        url,
-        data={"content": comment.content, "images": [image_test_json()]},
-        format="json",
-    )
-    data = get_data_from_response(response, status_code=200)
-
-    assert data["images"][0]["id"] == comment_image.id
-    comment_image.refresh_from_db()
-    assert comment_image.deleted is False
-    assert comment.images.count() == 1
+    assert "images" not in SectionCommentSerializer().fields
 
 
 @pytest.mark.django_db
@@ -1435,9 +1380,7 @@ def test_cannot_modify_others_comments(
 
 
 @pytest.mark.django_db
-def test_comment_delete(
-    john_doe_api_client, default_hearing, comment_image, get_detail_url
-):
+def test_comment_delete(john_doe_api_client, default_hearing, get_detail_url):
     # Arrange
     section = default_hearing.get_main_section()
     comment = section.comments.all()[0]
@@ -1451,15 +1394,13 @@ def test_comment_delete(
     url = get_detail_url(comment)
 
     # Sanity checks
-    assert comment_image.deleted is False
     assert answer.deleted is False
-    assert comment.images.all().count() == 1
     assert comment.poll_answers.all().count() == 1
 
     active_comment_data = get_data_from_response(
         john_doe_api_client.get(url), status_code=200
     )
-    assert active_comment_data["images"][0]["id"] == comment_image.id
+    assert "images" not in active_comment_data
 
     # Delete comment
     response = john_doe_api_client.delete(url)
@@ -1467,13 +1408,10 @@ def test_comment_delete(
 
     # Refresh objects from db
     comment = SectionComment.objects.everything().get(id=comment.id)
-    comment_image.refresh_from_db()
     answer.refresh_from_db()
 
     # Assert at database level
-    assert comment.images.all().count() == 0
     assert comment.poll_answers.all().count() == 0
-    assert comment_image.deleted is True
     assert comment.deleted is True
     assert answer.deleted is True
     assert comment.geojson == default_geojson_feature
@@ -1485,13 +1423,13 @@ def test_comment_delete(
 
     # Assert at API level
     assert comment_data["deleted"] is True
-    assert comment_data["images"] == []
+    assert "images" not in comment_data
     assert comment_data["geojson"] is None
 
 
 @pytest.mark.django_db
-def test_comment_undelete_restores_poll_answers_and_images(
-    john_doe_api_client, default_hearing, comment_image, get_detail_url
+def test_comment_undelete_restores_poll_answers(
+    john_doe_api_client, default_hearing, get_detail_url
 ):
     section = default_hearing.get_main_section()
     comment = section.comments.all()[0]
@@ -1513,22 +1451,18 @@ def test_comment_undelete_restores_poll_answers_and_images(
     current_option.refresh_from_db()
     assert current_option.n_answers == 0
     assert comment.poll_answers.count() == 0
-    assert comment.images.count() == 0
 
     comment.undelete()
     comment = SectionComment.objects.get(id=comment.id)
     old_answer.refresh_from_db()
     current_answer.refresh_from_db()
-    comment_image.refresh_from_db()
     current_option.refresh_from_db()
     old_option.refresh_from_db()
 
     assert comment.deleted is False
     assert old_answer.deleted is True
     assert current_answer.deleted is False
-    assert comment_image.deleted is False
     assert comment.poll_answers.count() == 1
-    assert comment.images.count() == 1
     assert current_option.n_answers == 1
     assert old_option.n_answers == 0
 
@@ -1542,7 +1476,7 @@ def test_comment_undelete_restores_poll_answers_and_images(
             "answers": [current_option.id],
         }
     ]
-    assert comment_data["images"][0]["id"] == comment_image.id
+    assert "images" not in comment_data
 
 
 @pytest.mark.django_db
@@ -1644,11 +1578,9 @@ def test_undelete_does_not_restore_answer_after_new_response(
 
 
 @pytest.mark.django_db
-def test_comment_soft_delete_keeps_original_deletion(
-    admin_user, default_hearing, comment_image
-):
+def test_comment_soft_delete_keeps_original_deletion(admin_user, default_hearing):
     section = default_hearing.get_main_section()
-    comment = comment_image.comment
+    comment = section.comments.all()[0]
     stale_comment = SectionComment.objects.get(pk=comment.pk)
     poll = SectionPollFactory(section=section, generate_options__option_count=1)
     answer = SectionPollAnswer.objects.create(
@@ -1663,9 +1595,7 @@ def test_comment_soft_delete_keeps_original_deletion(
     assert stale_comment.deleted_at == comment.deleted_at
     stale_comment.undelete()
     answer.refresh_from_db()
-    comment_image.refresh_from_db()
     assert answer.deleted is False
-    assert comment_image.deleted is False
 
 
 @pytest.mark.parametrize("anonymous_comment", [True, False])
@@ -2090,12 +2020,21 @@ def test_comment_author_name_hidden_from_unfiltered_requests__created_by(
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("comment_count", [1, 10])
 def test_section_comment_num_queries(
-    django_assert_num_queries, john_doe_api_client, hearing_with_comments_on_comments
+    django_assert_num_queries,
+    john_doe_api_client,
+    hearing_with_comments_on_comments,
+    comment_count,
 ):
+    section = hearing_with_comments_on_comments.sections.first()
+    SectionCommentFactory.create_batch(
+        comment_count - 1,
+        section=section,
+    )
     url = reverse("comment-list")
 
-    with django_assert_num_queries(10):
+    with django_assert_num_queries(9):
         response = john_doe_api_client.get(url)
         get_data_from_response(response, 200)
 
@@ -2112,7 +2051,7 @@ def test_hearing_sections_comment_num_queries(
         },
     )
 
-    with django_assert_num_queries(7):
+    with django_assert_num_queries(6):
         response = john_doe_api_client.get(url)
         get_data_from_response(response, 200)
 

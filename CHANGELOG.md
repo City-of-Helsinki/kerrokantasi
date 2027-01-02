@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.3](https://github.com/City-of-Helsinki/kerrokantasi/compare/kerrokantasi-v3.1.2...kerrokantasi-v3.1.3) (2027-01-02)
+
+
+### Dependencies
+
+* Bump sqlparse from 0.6.0 to 0.6.1 ([0992bab](https://github.com/City-of-Helsinki/kerrokantasi/commit/0992bab3227eaedfa8b908991e359fe473761e47))
+
 ## [3.1.2](https://github.com/City-of-Helsinki/kerrokantasi/compare/kerrokantasi-v3.1.1...kerrokantasi-v3.1.2) (2026-12-16)
 
 
